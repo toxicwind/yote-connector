@@ -299,6 +299,7 @@ def svc_proxy(svc, method, path, headers, body):
     arg = b64e(json.dumps(payload).encode())
     attempts = 2 if str(method).upper() in _PROXY_IDEMPOTENT_METHODS else 1
     last_err = "unknown proxy failure"
+    last_frame_len = -1
     for _ in range(attempts):
         res = yote_exec("python3 %s '%s'" % (YOTE_HELPER, arg),
                         "/home/toxic", timeout=90)
@@ -312,8 +313,16 @@ def svc_proxy(svc, method, path, headers, body):
             return {"status": int(doc.get("status", 502)),
                     "headers": doc.get("headers", {}) or {},
                     "body": b64d(doc.get("body_b64", ""))}
+        last_frame_len = len(res.get("stdout") or "")
         last_err = "bad proxy frame: %s" % ferr
         # Truncated frame on an idempotent method: loop retries once.
+    # Server-side record of the proxy failure reason (2026-10-05: 502s
+    # previously carried the reason only in the response body, so post-hoc
+    # diagnosis was impossible). frame_len distinguishes truncation
+    # (short/partial) from empty/garbled helper output.
+    log("proxy 502 svc=%s method=%s path=%s attempts=%d frame_len=%d "
+        "reason=%s" % (svc, method, path, attempts, last_frame_len,
+                       last_err))
     return {"status": 502, "headers": {}, "body": last_err.encode()}
 
 
@@ -549,6 +558,9 @@ class Handler(BaseHTTPRequestHandler):
             res = svc_proxy(svc_hit, self.command, rel,
                             self.headers, body)
         except Exception as e:
+            log("proxy 502 svc=%s %s %s exception=%s: %s"
+                % (svc_hit, self.command, self.path,
+                   type(e).__name__, e))
             self._json(502, {"error": "proxy failure: %s: %s"
                              % (type(e).__name__, e)})
             return
