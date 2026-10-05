@@ -44,16 +44,26 @@ def port_serving():
     reports "bound" for a port lingering in TIME_WAIT, even though a real
     server (SO_REUSE_ADDRESS) binds it fine. A connect succeeds only when
     a live listener answers.
+
+    Retried 3x with 1s gaps: a single connect can fail transiently
+    (wedged moment, full backlog, scheduling hiccup) while a live holder
+    still owns the port. Acting on one false negative launches a
+    duplicate that burns 12 EADDRINUSE retries and exits (observed
+    2026-10-04 08:15:19 UTC: live holder pid 39855, duplicate gave up at
+    08:16:20). Three consecutive failures means the port is really free.
     """
-    s = socket.socket()
-    s.settimeout(2)
-    try:
-        s.connect((HOST, PORT))
-        return True
-    except OSError:
-        return False
-    finally:
-        s.close()
+    for attempt in range(3):
+        s = socket.socket()
+        s.settimeout(2)
+        try:
+            s.connect((HOST, PORT))
+            return True
+        except OSError:
+            if attempt < 2:
+                time.sleep(1)
+        finally:
+            s.close()
+    return False
 
 
 def proc_rows():
