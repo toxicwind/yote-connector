@@ -1,0 +1,24 @@
+[Unit]
+Description=Yote connector supervisor (cell -> yote bridge, :18301)
+Documentation=https://github.com/toxicwind/sovereign-projects
+After=network.target
+Wants=network.target
+
+[Service]
+Type=simple
+User=root
+# HOME must be /home/hatch (not /root): connector.py resolves ~/workspace
+# for its bridge modules. Without this the child crashes on startup.
+Environment=HOME=/home/hatch
+WorkingDirectory=/home/hatch/workspace/yote-connector
+ExecStart=/usr/bin/python3 /home/hatch/workspace/yote-connector/supervise-connector.py
+Restart=always
+RestartSec=5
+# File logging preserved for forensics (watchdog reads these on restart).
+StandardOutput=append:/home/hatch/workspace/yote-connector/supervisor.log
+StandardError=inherit
+# Guard against duplicate startup: the supervisor binds :18301 and fails
+# fast if the port is taken, so a racing watchdog restart can't double-bind.
+
+[Install]
+WantedBy=multi-user.target

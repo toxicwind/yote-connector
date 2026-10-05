@@ -1,0 +1,8 @@
+# Runtime junk — never commit
+*.log
+*.log.prev
+*.pid
+__pycache__/
+forensics/
+*.tmp
+*.swp
