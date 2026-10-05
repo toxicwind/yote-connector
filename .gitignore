@@ -1,6 +1,7 @@
 # Runtime junk — never commit
 *.log
 *.log.prev
+*.out
 *.pid
 __pycache__/
 forensics/
