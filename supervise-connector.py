@@ -468,6 +468,18 @@ def ensure_death_watch():
 
 def spawn_child():
     env = dict(os.environ)  # child inherits YOTE_CONNECTOR_PORT etc.
+    # 2026-10-14 fix: connector.py loads ~/workspace/awrawr-bridge/exec.py as a
+    # module, and exec.py does `from dynamic_credentials import ...` plus a
+    # sys.path insert at /opt/hatch/skills/skill-creator/bin, which does not
+    # exist on this cell. A supervisor launched without PYTHONPATH (e.g. the
+    # 2026-10-14 23:37 UTC relaunch) therefore spawns children that die at
+    # startup with ModuleNotFoundError, burning the crash budget. Pin the
+    # module dir here so the child starts no matter how the supervisor was
+    # launched. The copies under workspace skill bin dirs are byte-identical.
+    _dc_dir = "/home/hatch/workspace/skills/github/bin"
+    _pp = env.get("PYTHONPATH", "")
+    if _dc_dir not in _pp.split(os.pathsep):
+        env["PYTHONPATH"] = _dc_dir + (os.pathsep + _pp if _pp else "")
     return subprocess.Popen(
         [sys.executable, CHILD],
         cwd=HERE,
